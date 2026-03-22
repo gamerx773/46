@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>LearnWorld Quantum | Viral Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --neon: #00d2ff; --gold: #facd68; --glass: rgba(10, 10, 15, 0.95); --accent: #ff007a; }
+        body { margin: 0; background: #000; color: white; font-family: 'Inter', sans-serif; overflow: hidden; }
+        
+        canvas { position: fixed; inset: 0; z-index: 1; transition: filter 0.3s; }
+
+        /* INTERFACE */
+        #ui { position: absolute; inset: 0; z-index: 100; pointer-events: none; padding: 25px; display: flex; flex-direction: column; justify-content: space-between; }
+        .glass { background: var(--glass); backdrop-filter: blur(25px); border: 1px solid rgba(255,255,255,0.1); border-radius: 28px; padding: 20px; pointer-events: auto; }
+
+        /* CAMERA FLASH */
+        #flash { position: fixed; inset: 0; background: white; opacity: 0; z-index: 200; pointer-events: none; }
+        #toast { position: fixed; top: -100px; left: 50%; transform: translateX(-50%); background: var(--neon); color: black; padding: 12px 30px; border-radius: 50px; font-weight: 800; transition: 0.5s; z-index: 300; box-shadow: 0 10px 30px rgba(0,210,255,0.4); }
+
+        /* MISSION */
+        #mission { width: 100%; max-width: 450px; align-self: center; text-align: center; border-bottom: 4px solid var(--neon); }
+        .q-text { font-size: 1.6rem; font-weight: 900; margin: 15px 0; }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .opt-btn { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 18px; border-radius: 18px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .opt-btn:hover { background: var(--neon); color: black; }
+
+        /* ACTION SIDEBAR */
+        .sidebar { position: absolute; left: 25px; top: 120px; display: flex; flex-direction: column; gap: 15px; }
+        .round-btn { width: 60px; height: 60px; border-radius: 50%; border: none; font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.2s; background: var(--glass); color: white; border: 1px solid #333; }
+        .round-btn:hover { transform: scale(1.1); background: var(--accent); }
+
+        /* PARENT PORTAL */
+        #portal { display: none; position: fixed; inset: 0; background: #050505; z-index: 1000; padding: 40px; overflow-y: auto; }
+        .stat-card { background: #111; padding: 20px; border-radius: 20px; margin-bottom: 10px; border-left: 4px solid var(--neon); }
+    </style>
+</head>
+<body>
+
+    <div id="flash"></div>
+    <div id="toast">📸 PHOTO SAVED TO VAULT</div>
+
+    <canvas id="c"></canvas>
+
+    <div id="ui">
+        <div style="display: flex; justify-content: space-between;">
+            <div class="glass" style="display: flex; align-items: center; gap: 12px;">
+                <div style="font-size: 1.8rem;">💎</div>
+                <span id="gem-val" style="font-size: 1.8rem; font-weight: 900; color: var(--gold);">250</span>
+            </div>
+            <button class="glass" onclick="togglePortal()" style="padding: 10px 20px; cursor: pointer;">🔒 PARENT PORTAL</button>
+        </div>
+
+        <div id="mission" class="glass">
+            <div style="color: var(--neon); font-size: 0.7rem; font-weight: 900; letter-spacing: 2px;">NEURAL CORE</div>
+            <div class="q-text" id="q-box">Quantum Link Establishing...</div>
+            <div class="btn-grid" id="opt-box"></div>
+        </div>
+
+        <div style="text-align: center; opacity: 0.5; font-size: 0.7rem;">
+            LEARNWORLD PRO // SPATIAL ENGINE ENABLED
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <button class="round-btn" onclick="takePhoto()">📸</button>
+        <button class="round-btn" onclick="spawn('ring', 40)" title="Buy Space Ring">🪐</button>
+        <button class="round-btn" onclick="spawn('orb', 20)" title="Buy Robot">🤖</button>
+        <button class="round-btn" onclick="spawn('spire', 60)" title="Buy Monolith">🗿</button>
+    </div>
+
+    <div id="portal">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h1>Parent Insights</h1>
+            <button onclick="togglePortal()" class="opt-btn">Back to Learning</button>
+        </div>
+        <div class="stat-card"><h3>Learning Velocity</h3><p>Accuracy: <span id="p-acc">0</span>%</p></div>
+        <div class="stat-card"><h3>Wealth Generation</h3><p>Total Gems Earned: <span id="p-gems">0</span></p></div>
+        <div class="stat-card"><h3>Activity Log</h3><p>World Objects Placed: <span id="p-obj">0</span></p></div>
+    </div>
+
+<script>
+/** * THE CORE ENGINE
+ */
+const App = {
+    gems: 250, corrects: 0, totals: 0, objCount: 0,
+    scene: null, camera: null, renderer: null, entities: [],
+
+    init() {
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        this.renderer = new THREE.WebGLRenderer({ 
+            canvas: document.getElementById('c'), 
+            antialias: true,
+            preserveDrawingBuffer: true // REQUIRED FOR SCREENSHOTS
+        });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        // AAA Lighting
+        const hemi = new THREE.HemisphereLight(0x00d2ff, 0xff007a, 0.6);
+        this.scene.add(hemi);
+        const point = new THREE.PointLight(0xffffff, 1, 100);
+        point.position.set(10, 10, 10);
+        this.scene.add(point);
+
+        // Grid
+        const grid = new THREE.GridHelper(40, 40, 0x00d2ff, 0x111111);
+        this.scene.add(grid);
+
+        this.camera.position.set(12, 10, 12);
+        this.camera.lookAt(0,0,0);
+        
+        this.animate();
+        this.loadQ();
+        this.updateHUD();
+    },
+
+    updateHUD() {
+        document.getElementById('gem-val').innerText = this.gems;
+    },
+
+    loadQ() {
+        const pool = [
+            {q: "12 x 12?", a: "144", o: ["124", "144", "164", "122"]},
+            {q: "Light Speed starts with...?", a: "299", o: ["199", "299", "399", "499"]},
+            {q: "How many continents?", a: "7", o: ["5", "6", "7", "8"]},
+            {q: "What is 75% of 100?", a: "75", o: ["25", "50", "75", "10"]}
+        ];
+        const task = pool[Math.floor(Math.random()*pool.length)];
+        document.getElementById('q-box').innerText = task.q;
+        const grid = document.getElementById('opt-box');
+        grid.innerHTML = '';
+        task.o.forEach(opt => {
+            const b = document.createElement('button');
+            b.className = 'opt-btn';
+            b.innerText = opt;
+            b.onclick = () => {
+                this.totals++;
+                if(opt === task.a) {
+                    this.gems += 10; this.corrects++;
+                    confetti({ particleCount: 100, origin: { y: 0.7 } });
+                    this.updateHUD(); this.loadQ();
+                } else {
+                    document.getElementById('mission').style.borderColor = 'red';
+                    setTimeout(() => document.getElementById('mission').style.borderColor = '', 500);
+                }
+            };
+            grid.appendChild(b);
+        });
+    },
+
+    spawn(type, cost) {
+        if(this.gems < cost) return alert("Earn more Gems to unlock this!");
+        this.gems -= cost; this.objCount++; this.updateHUD();
+
+        let geo;
+        if(type === 'ring') geo = new THREE.TorusGeometry(1, 0.2, 16, 100);
+        if(type === 'orb') geo = new THREE.SphereGeometry(0.7, 32, 32);
+        if(type === 'spire') geo = new THREE.BoxGeometry(0.8, 3, 0.8);
+
+        const mat = new THREE.MeshPhongMaterial({ color: Math.random() * 0xffffff, emissive: 0x111111 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(Math.random()*16-8, 0.5, Math.random()*16-8);
+        this.scene.add(mesh);
+        this.entities.push(mesh);
+    },
+
+    animate() {
+        requestAnimationFrame(() => this.animate());
+        const t = Date.now() * 0.001;
+        this.camera.position.x = 15 * Math.cos(t * 0.1);
+        this.camera.position.z = 15 * Math.sin(t * 0.1);
+        this.camera.lookAt(0,0,0);
+        this.entities.forEach((e, i) => e.rotation.y += 0.02);
+        this.renderer.render(this.scene, this.camera);
+    }
+};
+
+/** * VIRAL CAMERA & PARENT TOOLS 
+ */
+function takePhoto() {
+    const flash = document.getElementById('flash');
+    flash.style.opacity = '1';
+    setTimeout(() => flash.style.opacity = '0', 100);
+    
+    // Save current canvas frame
+    const dataURL = document.getElementById('c').toDataURL("image/png");
+    const link = document.createElement('a');
+    link.download = 'LearnWorld-Creation.png';
+    link.href = dataURL;
+    link.click();
+
+    const toast = document.getElementById('toast');
+    toast.style.top = '20px';
+    setTimeout(() => toast.style.top = '-100px', 3000);
+}
+
+function togglePortal() {
+    const p = document.getElementById('portal');
+    const isVisible = p.style.display === 'block';
+    p.style.display = isVisible ? 'none' : 'block';
+    
+    // Update parent stats
+    if(!isVisible) {
+        document.getElementById('p-acc').innerText = Math.round((App.corrects / App.totals) * 100) || 0;
+        document.getElementById('p-gems').innerText = App.gems;
+        document.getElementById('p-obj').innerText = App.objCount;
+    }
+}
+
+window.onload = () => App.init();
+</script>
+</body>
+</html>
